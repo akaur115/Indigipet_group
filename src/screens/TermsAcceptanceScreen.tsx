@@ -1,7 +1,4 @@
-import React, {
-  useEffect,
-  useState,
-} from 'react';
+import React, {useState} from 'react';
 
 import {
   ActivityIndicator,
@@ -17,7 +14,6 @@ import {
 
 import {
   doc,
-  getDoc,
   getFirestore,
   serverTimestamp,
   setDoc,
@@ -42,8 +38,9 @@ export default function TermsAcceptanceScreen({
   onAccepted,
   onDecline,
 }: Props) {
-  const [checking, setChecking] =
-    useState(true);
+
+  // ALWAYS REQUIRE AGREEMENT ON A NEW SIGN-IN
+  // DO NOT SKIP BASED ON PREVIOUS FIRESTORE CONSENT
 
   const [checked, setChecked] =
     useState(false);
@@ -51,70 +48,7 @@ export default function TermsAcceptanceScreen({
   const [saving, setSaving] =
     useState(false);
 
-  const [error, setError] =
-    useState('');
-
-  const [retry, setRetry] =
-    useState(0);
-
-  // CHECK WHETHER USER ALREADY ACCEPTED
-  // THE CURRENT TERMS VERSION
-  useEffect(() => {
-    let active = true;
-
-    const checkTerms = async () => {
-      setChecking(true);
-      setError('');
-
-      try {
-        const db = getFirestore();
-        const userRef = doc(
-          db,
-          'users',
-          uid,
-        );
-
-        const snapshot =
-          await getDoc(userRef);
-
-        const acceptedVersion =
-          snapshot.data()
-            ?.termsConsent?.version;
-
-        if (!active) {
-          return;
-        }
-
-        if (
-          acceptedVersion === TERMS_VERSION
-        ) {
-          onAccepted(uid);
-          return;
-        }
-
-        setChecking(false);
-      } catch (e: any) {
-        if (!active) {
-          return;
-        }
-
-        setError(
-          e?.message ||
-            'Could not check Terms acceptance.',
-        );
-
-        setChecking(false);
-      }
-    };
-
-    void checkTerms();
-
-    return () => {
-      active = false;
-    };
-  }, [uid, onAccepted, retry]);
-
-  // ACCEPT AND SAVE TO FIREBASE
+  // ACCEPT TERMS AND SAVE TO FIREBASE
   const handleContinue = async () => {
     if (!checked || saving) {
       return;
@@ -142,7 +76,9 @@ export default function TermsAcceptanceScreen({
         {merge: true},
       );
 
+      // ALLOW THE USER TO ENTER HOME
       onAccepted(uid);
+
     } catch (e: any) {
       Alert.alert(
         'Could Not Save Acceptance',
@@ -154,7 +90,7 @@ export default function TermsAcceptanceScreen({
     }
   };
 
-  // USER CAN DECLINE AND SIGN OUT
+  // DECLINE TERMS AND SIGN OUT
   const handleDecline = () => {
     Alert.alert(
       'Do Not Agree?',
@@ -174,57 +110,16 @@ export default function TermsAcceptanceScreen({
     );
   };
 
-  if (checking) {
-    return (
-      <SafeAreaView style={styles.center}>
-        <ActivityIndicator
-          size="large"
-          color="#035643"
-        />
-
-        <Text style={styles.helper}>
-          Checking Terms of Service...
-        </Text>
-      </SafeAreaView>
-    );
-  }
-
-  if (error) {
-    return (
-      <SafeAreaView style={styles.center}>
-        <Text style={styles.title}>
-          Connection Problem
-        </Text>
-
-        <Text style={styles.helper}>
-          {error}
-        </Text>
-
-        <TouchableOpacity
-          style={styles.button}
-          onPress={() =>
-            setRetry(value => value + 1)
-          }>
-          <Text style={styles.buttonText}>
-            Try Again
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={handleDecline}>
-          <Text style={styles.decline}>
-            Sign Out
-          </Text>
-        </TouchableOpacity>
-      </SafeAreaView>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" />
 
+      <StatusBar
+        barStyle="light-content"
+      />
+
+      {/* HEADER */}
       <View style={styles.header}>
+
         <Text style={styles.headerTitle}>
           Terms of Service
         </Text>
@@ -232,8 +127,10 @@ export default function TermsAcceptanceScreen({
         <Text style={styles.headerSubtitle}>
           Please read before continuing
         </Text>
+
       </View>
 
+      {/* COMPLETE TERMS DOCUMENT */}
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
@@ -248,7 +145,7 @@ export default function TermsAcceptanceScreen({
           {TERMS_OF_SERVICE.effectiveDate}
         </Text>
 
-        {/* CLIENT'S COMPLETE INTRODUCTION */}
+        {/* CLIENT INTRODUCTION */}
         {TERMS_OF_SERVICE.intro.map(
           (paragraph, index) => (
             <Text
@@ -259,7 +156,7 @@ export default function TermsAcceptanceScreen({
           ),
         )}
 
-        {/* CLIENT'S COMPLETE TERMS */}
+        {/* CLIENT TERMS SECTIONS */}
         {TERMS_OF_SERVICE.sections.map(
           (section, index) => (
             <View
@@ -282,11 +179,12 @@ export default function TermsAcceptanceScreen({
                   </Text>
                 ),
               )}
+
             </View>
           ),
         )}
 
-        {/* REQUIRED CHECKBOX AT END */}
+        {/* AGREEMENT CHECKBOX */}
         <TouchableOpacity
           style={styles.agreementRow}
           onPress={() =>
@@ -312,15 +210,17 @@ export default function TermsAcceptanceScreen({
                 ✓
               </Text>
             )}
+
           </View>
 
           <Text style={styles.agreementText}>
             I have read and agree to
             the Terms of Service.
           </Text>
+
         </TouchableOpacity>
 
-        {/* CONTINUE BUTTON */}
+        {/* AGREE AND CONTINUE */}
         <TouchableOpacity
           style={[
             styles.button,
@@ -341,8 +241,10 @@ export default function TermsAcceptanceScreen({
               Agree & Continue
             </Text>
           )}
+
         </TouchableOpacity>
 
+        {/* DECLINE AND SIGN OUT */}
         <TouchableOpacity
           style={styles.declineButton}
           onPress={handleDecline}>
@@ -350,24 +252,20 @@ export default function TermsAcceptanceScreen({
           <Text style={styles.decline}>
             I Do Not Agree - Sign Out
           </Text>
+
         </TouchableOpacity>
+
       </ScrollView>
+
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+
   container: {
     flex: 1,
     backgroundColor: '#FFFBEF',
-  },
-
-  center: {
-    flex: 1,
-    backgroundColor: '#FFFBEF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 22,
   },
 
   header: {
@@ -499,10 +397,4 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
 
-  helper: {
-    color: '#484139',
-    fontSize: 15,
-    marginTop: 15,
-    textAlign: 'center',
-  },
 });
