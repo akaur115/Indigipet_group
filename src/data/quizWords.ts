@@ -1,11 +1,10 @@
+
 /**
- * IndigiPet vocabulary.
+ * IndigiPet Vocabulary
  *
- * Original word IDs are preserved so existing
- * Firestore learning progress remains compatible.
- *
- * New vocabulary follows the client's
- * Audio update.pdf.
+ * Numbers and Food categories.
+ * Includes original and new client words.
+ * Audio filenames must match Android resources.
  */
 
 export type QuizCategoryId =
@@ -24,6 +23,7 @@ export type QuizWord = {
   games: string[];
 };
 
+// CREATE VOCABULARY WORD
 function word(
   category: QuizCategoryId,
   index: number,
@@ -42,8 +42,6 @@ function word(
     word_ojibwe: ojibwe,
     category,
 
-    // Old files use MP3.
-    // Newly supplied files use WAV.
     audio_file_path:
       audioFile ??
       `${category}_${number}.mp3`,
@@ -55,27 +53,57 @@ function word(
   };
 }
 
+// CLIENT AUDIO SPEAKER
 const corey = 'Corey Whitford';
 
+// ALL VOCABULARY WORDS
 export const QUIZ_WORDS: Record<
   QuizCategoryId,
   QuizWord[]
 > = {
 
-  // NUMBERS
+  // ==========================
+  // NUMBERS CATEGORY
+  // ==========================
+
   numbers: [
 
     // ORIGINAL NUMBERS 1–9
 
-    word('numbers', 1, 'one', 'bezhig'),
+    word(
+      'numbers',
+      1,
+      'one',
+      'bezhig',
+    ),
 
-    word('numbers', 2, 'two', 'niizh'),
+    word(
+      'numbers',
+      2,
+      'two',
+      'niizh',
+    ),
 
-    word('numbers', 3, 'three', 'niswi'),
+    word(
+      'numbers',
+      3,
+      'three',
+      'niswi',
+    ),
 
-    word('numbers', 4, 'four', 'niiwin'),
+    word(
+      'numbers',
+      4,
+      'four',
+      'niiwin',
+    ),
 
-    word('numbers', 5, 'five', 'naanan'),
+    word(
+      'numbers',
+      5,
+      'five',
+      'naanan',
+    ),
 
     word(
       'numbers',
@@ -105,7 +133,7 @@ export const QUIZ_WORDS: Record<
       'zhaangaswi',
     ),
 
-    // NEW NUMBERS FROM CLIENT
+    // NEW NUMBERS 10–19
 
     word(
       'numbers',
@@ -197,6 +225,8 @@ export const QUIZ_WORDS: Record<
       corey,
     ),
 
+    // NEW NUMBERS 20–90
+
     word(
       'numbers',
       20,
@@ -268,12 +298,17 @@ export const QUIZ_WORDS: Record<
       'number_0027.wav',
       corey,
     ),
+
   ],
 
-  // FOOD
+  // ==========================
+  // FOOD CATEGORY
+  // ==========================
+
   food: [
 
     // ORIGINAL FOOD WORDS
+    // CORRECTED AUDIO FILENAMES
 
     word(
       'food',
@@ -288,6 +323,7 @@ export const QUIZ_WORDS: Record<
       2,
       'Cherry',
       'Ookwemin',
+      'food_0002_sn.mp3',
     ),
 
     word(
@@ -303,6 +339,7 @@ export const QUIZ_WORDS: Record<
       4,
       'Corn',
       'Mandaamin',
+      'food_0004_cw.wav',
     ),
 
     word(
@@ -310,6 +347,7 @@ export const QUIZ_WORDS: Record<
       5,
       'Meat',
       'Wiiyaas',
+      'food_0005_sn.mp3',
     ),
 
     word(
@@ -320,11 +358,14 @@ export const QUIZ_WORDS: Record<
       'food_0006.wav',
     ),
 
+    // RASPBERRY AUDIO FIXED
+
     word(
       'food',
       7,
       'Raspberry',
       'Miskomin',
+      'food_0007_sn.mp3',
     ),
 
     word(
@@ -335,14 +376,19 @@ export const QUIZ_WORDS: Record<
       'food_0008.wav',
     ),
 
+    // WILD RICE AUDIO FIXED
+
     word(
       'food',
       9,
       'Wild Rice',
       'Manoomin',
+      'food_0009_cw.wav',
     ),
 
-    // NEW FOOD WORDS FROM CLIENT
+    // ==========================
+    // NEW FOOD WORDS
+    // ==========================
 
     word(
       'food',
@@ -577,9 +623,11 @@ export const QUIZ_WORDS: Record<
       'food_0036.wav',
       corey,
     ),
+
   ],
 };
 
+// CATEGORY NAMES
 export const QUIZ_CATEGORY_NAMES: Record<
   QuizCategoryId,
   string
