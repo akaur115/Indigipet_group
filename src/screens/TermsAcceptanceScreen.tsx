@@ -1,4 +1,7 @@
-import React, {useState} from 'react';
+import React, {
+  useEffect,
+  useState,
+} from 'react';
 
 import {
   ActivityIndicator,
@@ -14,6 +17,7 @@ import {
 
 import {
   doc,
+  getDoc,
   getFirestore,
   serverTimestamp,
   setDoc,
@@ -23,9 +27,7 @@ import {
   TERMS_OF_SERVICE,
 } from './legalDocuments';
 
-// Change this only after the client
-// approves a new version of the Terms.
-const TERMS_VERSION = '2026-10-26';
+export const TERMS_VERSION = '2026-10-26';
 
 type Props = {
   uid: string;
@@ -39,18 +41,69 @@ export default function TermsAcceptanceScreen({
   onDecline,
 }: Props) {
 
-  // ALWAYS REQUIRE AGREEMENT ON A NEW SIGN-IN
-  // DO NOT SKIP BASED ON PREVIOUS FIRESTORE CONSENT
+  const [checked, setChecked] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [errorText, setErrorText] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
 
-  const [checked, setChecked] =
-    useState(false);
+  // CHECK PREVIOUS ACCEPTANCE
+  useEffect(() => {
+    let active = true;
 
-  const [saving, setSaving] =
-    useState(false);
+    setChecking(true);
+    setChecked(false);
+    setErrorText('');
 
-  // ACCEPT TERMS AND SAVE TO FIREBASE
+    const checkPreviousAcceptance = async () => {
+      try {
+        const db = getFirestore();
+        const userRef = doc(db, 'users', uid);
+
+        const snapshot = await getDoc(userRef);
+        const data = snapshot.data();
+
+        if (!active) {
+          return;
+        }
+
+        const consent = data?.termsConsent;
+
+        if (
+          consent?.version === TERMS_VERSION &&
+          consent?.acceptedAt
+        ) {
+          onAccepted(uid);
+          return;
+        }
+
+        setChecking(false);
+
+      } catch (error: any) {
+        if (!active) {
+          return;
+        }
+
+        setErrorText(
+          error?.message ||
+          'Unable to check your previous acceptance.',
+        );
+
+        setChecking(false);
+      }
+    };
+
+    void checkPreviousAcceptance();
+
+    return () => {
+      active = false;
+    };
+
+  }, [uid, onAccepted, retryCount]);
+
+  // SAVE ACCEPTANCE TO FIRESTORE
   const handleContinue = async () => {
-    if (!checked || saving) {
+    if (!checked || saving || checking) {
       return;
     }
 
@@ -58,12 +111,7 @@ export default function TermsAcceptanceScreen({
 
     try {
       const db = getFirestore();
-
-      const userRef = doc(
-        db,
-        'users',
-        uid,
-      );
+      const userRef = doc(db, 'users', uid);
 
       await setDoc(
         userRef,
@@ -76,13 +124,12 @@ export default function TermsAcceptanceScreen({
         {merge: true},
       );
 
-      // ALLOW THE USER TO ENTER HOME
       onAccepted(uid);
 
-    } catch (e: any) {
+    } catch (error: any) {
       Alert.alert(
         'Could Not Save Acceptance',
-        e?.message ||
+        error?.message ||
           'Please check your internet connection.',
       );
     } finally {
@@ -90,7 +137,7 @@ export default function TermsAcceptanceScreen({
     }
   };
 
-  // DECLINE TERMS AND SIGN OUT
+  // DECLINE AND SIGN OUT
   const handleDecline = () => {
     Alert.alert(
       'Do Not Agree?',
@@ -102,24 +149,80 @@ export default function TermsAcceptanceScreen({
         },
         {
           text: 'Sign Out',
-          onPress: () => {
-            void onDecline();
+          onPress: async () => {
+            try {
+              await onDecline();
+            } catch {
+              Alert.alert(
+                'Sign Out Failed',
+                'Please try again.',
+              );
+            }
           },
         },
       ],
     );
   };
 
+  // CHECKING SAVED CONSENT
+  if (checking) {
+    return (
+      <SafeAreaView style={styles.loadingContainer}>
+        <ActivityIndicator
+          size="large"
+          color="#035643"
+        />
+
+        <Text style={styles.loadingText}>
+          Checking your account...
+        </Text>
+      </SafeAreaView>
+    );
+  }
+
+  // FIRESTORE ERROR
+  if (errorText) {
+    return (
+      <SafeAreaView style={styles.loadingContainer}>
+        <Text style={styles.title}>
+          Unable to Check Account
+        </Text>
+
+        <Text style={styles.loadingText}>
+          Please check your internet connection.
+        </Text>
+
+        <Text style={styles.errorText}>
+          {errorText}
+        </Text>
+
+        <TouchableOpacity
+          style={styles.button}
+          onPress={() =>
+            setRetryCount(value => value + 1)
+          }>
+          <Text style={styles.buttonText}>
+            Try Again
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.declineButton}
+          onPress={handleDecline}>
+          <Text style={styles.decline}>
+            Sign Out
+          </Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
 
-      <StatusBar
-        barStyle="light-content"
-      />
+      <StatusBar barStyle="light-content" />
 
-      {/* HEADER */}
       <View style={styles.header}>
-
         <Text style={styles.headerTitle}>
           Terms of Service
         </Text>
@@ -127,10 +230,8 @@ export default function TermsAcceptanceScreen({
         <Text style={styles.headerSubtitle}>
           Please read before continuing
         </Text>
-
       </View>
 
-      {/* COMPLETE TERMS DOCUMENT */}
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
@@ -145,7 +246,6 @@ export default function TermsAcceptanceScreen({
           {TERMS_OF_SERVICE.effectiveDate}
         </Text>
 
-        {/* CLIENT INTRODUCTION */}
         {TERMS_OF_SERVICE.intro.map(
           (paragraph, index) => (
             <Text
@@ -156,7 +256,6 @@ export default function TermsAcceptanceScreen({
           ),
         )}
 
-        {/* CLIENT TERMS SECTIONS */}
         {TERMS_OF_SERVICE.sections.map(
           (section, index) => (
             <View
@@ -170,39 +269,30 @@ export default function TermsAcceptanceScreen({
               {section.paragraphs.map(
                 (paragraph, paragraphIndex) => (
                   <Text
-                    key={
-                      'paragraph-' +
-                      paragraphIndex
-                    }
+                    key={'paragraph-' + paragraphIndex}
                     style={styles.paragraph}>
                     {paragraph}
                   </Text>
                 ),
               )}
-
             </View>
           ),
         )}
 
-        {/* AGREEMENT CHECKBOX */}
         <TouchableOpacity
           style={styles.agreementRow}
+          disabled={saving}
           onPress={() =>
             setChecked(value => !value)
           }
           accessibilityRole="checkbox"
-          accessibilityState={{
-            checked,
-          }}
-          accessibilityLabel={
-            'I have read and agree to the Terms of Service'
-          }>
+          accessibilityState={{checked}}
+          accessibilityLabel="I have read and agree to the Terms of Service">
 
           <View
             style={[
               styles.checkbox,
-              checked &&
-                styles.checkboxChecked,
+              checked && styles.checkboxChecked,
             ]}>
 
             {checked && (
@@ -210,43 +300,35 @@ export default function TermsAcceptanceScreen({
                 ✓
               </Text>
             )}
-
           </View>
 
           <Text style={styles.agreementText}>
-            I have read and agree to
-            the Terms of Service.
+            I have read and agree to the
+            Terms of Service.
           </Text>
 
         </TouchableOpacity>
 
-        {/* AGREE AND CONTINUE */}
         <TouchableOpacity
           style={[
             styles.button,
-            (!checked || saving) &&
-              styles.disabled,
+            (!checked || saving) && styles.disabled,
           ]}
           disabled={!checked || saving}
-          onPress={() =>
-            void handleContinue()
-          }>
+          onPress={() => void handleContinue()}>
 
           {saving ? (
-            <ActivityIndicator
-              color="#FFFFFF"
-            />
+            <ActivityIndicator color="#FFFFFF" />
           ) : (
             <Text style={styles.buttonText}>
               Agree & Continue
             </Text>
           )}
-
         </TouchableOpacity>
 
-        {/* DECLINE AND SIGN OUT */}
         <TouchableOpacity
           style={styles.declineButton}
+          disabled={saving}
           onPress={handleDecline}>
 
           <Text style={styles.decline}>
@@ -256,7 +338,6 @@ export default function TermsAcceptanceScreen({
         </TouchableOpacity>
 
       </ScrollView>
-
     </SafeAreaView>
   );
 }
@@ -266,6 +347,28 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FFFBEF',
+  },
+
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: '#FFFBEF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 25,
+  },
+
+  loadingText: {
+    fontSize: 15,
+    color: '#035643',
+    marginTop: 14,
+    textAlign: 'center',
+  },
+
+  errorText: {
+    fontSize: 13,
+    color: '#B23F38',
+    marginTop: 10,
+    textAlign: 'center',
   },
 
   header: {
@@ -396,5 +499,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 12,
   },
-
 });

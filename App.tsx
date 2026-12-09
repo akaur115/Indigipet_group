@@ -38,15 +38,13 @@ import VerifyEmailScreen from './src/screens/VerifyEmailScreen';
 import MFASetupScreen from './src/screens/MFASetupScreen';
 import MFAVerifyScreen from './src/screens/MFAVerifyScreen';
 
-// MAIN APPLICATION SCREENS
+// MAIN SCREENS
 import HomeScreen from './src/screens/HomeScreen';
 import LearningScreen from './src/screens/LearningScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
-
-// TERMS OF SERVICE
 import TermsAcceptanceScreen from './src/screens/TermsAcceptanceScreen';
 
-// FIREBASE AUTHENTICATION
+// AUTHENTICATION
 import {
   getCurrentUser,
   listenToAuthState,
@@ -59,7 +57,6 @@ import PawIcon from './assets/icons/paw-icon.svg';
 import BookIcon from './assets/icons/book-icon.svg';
 import CogIcon from './assets/icons/cog-icon.svg';
 
-// SCREEN TYPES
 type Screen =
   | 'welcome'
   | 'login'
@@ -76,7 +73,6 @@ type MainTab =
   | 'learning'
   | 'settings';
 
-// BOTTOM NAVIGATION ICONS
 const TAB_ICONS: Record<
   MainTab,
   React.ComponentType<SvgProps>
@@ -106,7 +102,6 @@ const TABS: {
 
 function AppContent() {
 
-  // ANDROID SAFE AREA
   const insets = useSafeAreaInsets();
 
   const topInset = Math.max(
@@ -123,19 +118,16 @@ function AppContent() {
       : 0,
   );
 
-  // CURRENT SCREEN
   const [
     currentScreen,
     setCurrentScreen,
   ] = useState<Screen>('welcome');
 
-  // CHECK SAVED LOGIN
   const [
     checkingLogin,
     setCheckingLogin,
   ] = useState(true);
 
-  // MFA RESOLVER
   const [
     mfaResolver,
     setMFAResolver,
@@ -143,82 +135,69 @@ function AppContent() {
     null,
   );
 
-  // TERMS ACCEPTANCE FOR CURRENT SESSION
+  // CURRENT ACCOUNT TERMS STATUS
   const [
     termsAcceptedUid,
     setTermsAcceptedUid,
   ] = useState<string | null>(null);
 
-  // TRACK AUTHENTICATED ACCOUNT
   const lastAuthenticatedUid =
     useRef<string | null>(null);
 
-  // LOGIN AFTER MFA SETUP
   const goToLoginAfterSignOut =
     useRef(false);
 
-  // TERMS ACCEPTED CALLBACK
+  // TERMS ACCEPTED OR PREVIOUSLY ACCEPTED
   const handleTermsAccepted = useCallback(
     (uid: string) => {
-      setTermsAcceptedUid(uid);
+      if (getCurrentUser()?.uid === uid) {
+        setTermsAcceptedUid(uid);
+      }
     },
     [],
   );
 
-  // FIREBASE AUTHENTICATION LISTENER
+  // AUTHENTICATION LISTENER
   useEffect(() => {
 
     const unsubscribe = listenToAuthState(
       (user: User | null) => {
 
-        const nextUid =
-          user?.uid ?? null;
+        const nextUid = user?.uid ?? null;
 
-        // RESET TERMS WHEN THE AUTHENTICATED
-        // ACCOUNT CHANGES OR SIGNS OUT
         if (
-          lastAuthenticatedUid.current !==
-          nextUid
+          lastAuthenticatedUid.current !== nextUid
         ) {
-          lastAuthenticatedUid.current =
-            nextUid;
+          lastAuthenticatedUid.current = nextUid;
 
+          // Clear only the local session state.
+          // Firestore acceptance remains saved.
           setTermsAcceptedUid(null);
         }
 
         if (!user) {
 
-          // USER HAS SIGNED OUT
           setTermsAcceptedUid(null);
 
-          if (
-            goToLoginAfterSignOut.current
-          ) {
-            goToLoginAfterSignOut.current =
-              false;
-
+          if (goToLoginAfterSignOut.current) {
+            goToLoginAfterSignOut.current = false;
             setCurrentScreen('login');
-
           } else {
             setCurrentScreen('welcome');
           }
 
         } else if (!user.emailVerified) {
 
-          // EMAIL VERIFICATION REQUIRED
-          setCurrentScreen(
-            'verifyEmail',
-          );
+          setCurrentScreen('verifyEmail');
 
         } else if (!userHasMFA(user)) {
 
-          // MFA REQUIRED
           setCurrentScreen('mfaSetup');
 
         } else {
 
-          // LOGIN SUCCESSFUL
-          // TERMS SCREEN IS CHECKED BEFORE HOME
+          // Terms screen checks saved consent
+          // before allowing access to Home.
           setCurrentScreen('home');
 
         }
@@ -234,26 +213,20 @@ function AppContent() {
   const handleLogout = async () => {
     try {
 
-      goToLoginAfterSignOut.current =
-        false;
-
-      // REMOVE CURRENT SESSION APPROVAL
-      setTermsAcceptedUid(null);
+      goToLoginAfterSignOut.current = false;
 
       await logoutUser();
 
+      // Does not delete Firestore consent.
+      setTermsAcceptedUid(null);
       setMFAResolver(null);
-
       setCurrentScreen('welcome');
 
     } catch (error) {
 
-      console.log(
-        'LOGOUT ERROR:',
-        error,
-      );
-
+      console.log('LOGOUT ERROR:', error);
       throw error;
+
     }
   };
 
@@ -262,9 +235,7 @@ function AppContent() {
 
     switch (currentScreen) {
 
-      // WELCOME SCREEN
       case 'welcome':
-
         return (
           <WelcomeScreen
             onLogin={() =>
@@ -276,9 +247,7 @@ function AppContent() {
           />
         );
 
-      // LOGIN SCREEN
       case 'login':
-
         return (
           <LoginScreen
             onRegister={() =>
@@ -289,17 +258,12 @@ function AppContent() {
             }
             onMFARequired={resolver => {
               setMFAResolver(resolver);
-
-              setCurrentScreen(
-                'mfaVerify',
-              );
+              setCurrentScreen('mfaVerify');
             }}
           />
         );
 
-      // REGISTRATION SCREEN
       case 'register':
-
         return (
           <RegisterScreen
             onLogin={() =>
@@ -311,9 +275,7 @@ function AppContent() {
           />
         );
 
-      // EMAIL VERIFICATION
       case 'verifyEmail':
-
         return (
           <VerifyEmailScreen
             onVerified={() =>
@@ -325,31 +287,23 @@ function AppContent() {
           />
         );
 
-      // MFA SETUP
       case 'mfaSetup':
-
         return (
           <MFASetupScreen
             onComplete={async () => {
-
               try {
 
-                goToLoginAfterSignOut.current =
-                  true;
+                goToLoginAfterSignOut.current = true;
 
                 await logoutUser();
 
                 setMFAResolver(null);
-
-                // NEW LOGIN MUST ACCEPT TERMS AGAIN
                 setTermsAcceptedUid(null);
-
                 setCurrentScreen('login');
 
               } catch (error) {
 
-                goToLoginAfterSignOut.current =
-                  false;
+                goToLoginAfterSignOut.current = false;
 
                 console.log(
                   'AUTO LOGOUT ERROR:',
@@ -367,32 +321,20 @@ function AppContent() {
           />
         );
 
-      // MFA VERIFICATION
       case 'mfaVerify':
 
         if (!mfaResolver) {
-
           return (
             <LoginScreen
               onRegister={() =>
-                setCurrentScreen(
-                  'register',
-                )
+                setCurrentScreen('register')
               }
               onBack={() =>
-                setCurrentScreen(
-                  'welcome',
-                )
+                setCurrentScreen('welcome')
               }
               onMFARequired={resolver => {
-
-                setMFAResolver(
-                  resolver,
-                );
-
-                setCurrentScreen(
-                  'mfaVerify',
-                );
+                setMFAResolver(resolver);
+                setCurrentScreen('mfaVerify');
               }}
             />
           );
@@ -402,24 +344,16 @@ function AppContent() {
           <MFAVerifyScreen
             resolver={mfaResolver}
             onComplete={() => {
-
               setMFAResolver(null);
-
-              // TERMS SCREEN APPEARS BEFORE HOME
               setCurrentScreen('home');
-
             }}
             onCancel={() => {
-
               setMFAResolver(null);
-
               setCurrentScreen('login');
-
             }}
           />
         );
 
-      // MAIN APPLICATION
       case 'home':
       case 'learning':
       case 'settings': {
@@ -427,45 +361,33 @@ function AppContent() {
         const user = getCurrentUser();
 
         if (!user) {
-
           return (
-            <View
-              style={styles.loadingContainer}>
-
+            <View style={styles.loadingContainer}>
               <ActivityIndicator
                 size="large"
                 color="#035643"
               />
-
             </View>
           );
         }
 
-        // REQUIRE TERMS ACCEPTANCE
-        // BEFORE ACCESSING ANY MAIN SCREEN
-        if (
-          termsAcceptedUid !== user.uid
-        ) {
-
+        // CHECK TERMS ACCEPTANCE
+        // Returning users automatically skip
+        // the agreement when consent is saved.
+        if (termsAcceptedUid !== user.uid) {
           return (
             <TermsAcceptanceScreen
+              key={user.uid}
               uid={user.uid}
-              onAccepted={
-                handleTermsAccepted
-              }
-              onDecline={
-                handleLogout
-              }
+              onAccepted={handleTermsAccepted}
+              onDecline={handleLogout}
             />
           );
         }
 
-        // TERMS ACCEPTED
-        // SHOW MAIN APPLICATION
         return (
           <View style={styles.mainLayout}>
 
-            {/* ACTIVE SCREEN */}
             <View style={styles.mainContent}>
 
               {currentScreen === 'home' ? (
@@ -474,31 +396,22 @@ function AppContent() {
                   uid={user.uid}
                 />
 
-              ) : currentScreen ===
-                'learning' ? (
+              ) : currentScreen === 'learning' ? (
 
                 <LearningScreen
                   uid={user.uid}
                   onReturnHome={() =>
-                    setCurrentScreen(
-                      'home',
-                    )
+                    setCurrentScreen('home')
                   }
                 />
 
               ) : (
 
                 <SettingsScreen
-                  email={
-                    user.email ?? ''
-                  }
-                  onLogout={
-                    handleLogout
-                  }
+                  email={user.email ?? ''}
+                  onLogout={handleLogout}
                   onReturnHome={() =>
-                    setCurrentScreen(
-                      'home',
-                    )
+                    setCurrentScreen('home')
                   }
                 />
 
@@ -517,10 +430,9 @@ function AppContent() {
                 const IconComponent =
                   TAB_ICONS[tab.id];
 
-                const iconColor =
-                  selected
-                    ? '#035643'
-                    : '#777777';
+                const iconColor = selected
+                  ? '#035643'
+                  : '#777777';
 
                 return (
                   <TouchableOpacity
@@ -531,19 +443,12 @@ function AppContent() {
                         styles.bottomItemSelected,
                     ]}
                     onPress={() =>
-                      setCurrentScreen(
-                        tab.id,
-                      )
+                      setCurrentScreen(tab.id)
                     }
                     accessibilityRole="tab"
-                    accessibilityState={{
-                      selected,
-                    }}
-                    accessibilityLabel={
-                      tab.label
-                    }>
+                    accessibilityState={{selected}}
+                    accessibilityLabel={tab.label}>
 
-                    {/* SVG ICON */}
                     <IconComponent
                       width={22}
                       height={22}
@@ -552,7 +457,6 @@ function AppContent() {
                       color={iconColor}
                     />
 
-                    {/* TAB LABEL */}
                     <Text
                       style={[
                         styles.bottomText,
@@ -572,9 +476,7 @@ function AppContent() {
         );
       }
 
-      // FALLBACK
       default:
-
         return (
           <WelcomeScreen
             onLogin={() =>
@@ -591,35 +493,27 @@ function AppContent() {
   return (
     <View style={styles.container}>
 
-      <StatusBar
-        barStyle="light-content"
-      />
+      <StatusBar barStyle="light-content" />
 
-      {/* STATUS BAR SAFE AREA */}
       <View
         style={[
           styles.topSafeArea,
-          {
-            height: topInset,
-          },
+          {height: topInset},
         ]}
       />
 
-      {/* APP CONTENT */}
       <View style={styles.appContent}>
 
         {checkingLogin ? (
 
-          <View
-            style={styles.loadingContainer}>
+          <View style={styles.loadingContainer}>
 
             <ActivityIndicator
               size="large"
               color="#035643"
             />
 
-            <Text
-              style={styles.loadingText}>
+            <Text style={styles.loadingText}>
               Loading IndigiPet...
             </Text>
 
@@ -633,13 +527,10 @@ function AppContent() {
 
       </View>
 
-      {/* ANDROID NAVIGATION SAFE AREA */}
       <View
         style={[
           styles.bottomSafeArea,
-          {
-            height: bottomInset,
-          },
+          {height: bottomInset},
         ]}
       />
 
@@ -690,7 +581,6 @@ const styles = StyleSheet.create({
     minHeight: 0,
   },
 
-  // BOTTOM NAVIGATION
   bottomBar: {
     height: 56,
     flexDirection: 'row',
@@ -729,11 +619,9 @@ const styles = StyleSheet.create({
 });
 
 export default function App() {
-
   return (
     <SafeAreaProvider>
       <AppContent />
     </SafeAreaProvider>
   );
-
 }

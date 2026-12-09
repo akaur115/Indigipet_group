@@ -1,65 +1,71 @@
-import {
-  getFunctions,
-  httpsCallable,
-} from '@react-native-firebase/functions';
 
 import {
-  getApp,
-} from '@react-native-firebase/app';
+  deleteUser,
+  getAuth,
+} from '@react-native-firebase/auth';
 
-export type AccountDeletionStatus = {
-  status: 'none' | 'pending' | 'deleting';
-  deleteAt: string | null;
-  cancellationAllowed: boolean;
-};
+import {
+  deleteDoc,
+  doc,
+  getDoc,
+  getFirestore,
+  setDoc,
+} from '@react-native-firebase/firestore';
 
-const functions = getFunctions(
-  getApp(),
-  'us-central1',
-);
-
-// REQUEST DELETION
-export async function requestAccountDeletion():
-  Promise<AccountDeletionStatus> {
-  const callable = httpsCallable<
-    undefined,
-    AccountDeletionStatus
-  >(
-    functions,
-    'requestAccountDeletion',
-  );
-
-  const result = await callable();
-
-  return result.data;
-}
-
-// CHECK IF USER IS PENDING DELETION
-export async function getAccountDeletionStatus():
-  Promise<AccountDeletionStatus> {
-  const callable = httpsCallable<
-    undefined,
-    AccountDeletionStatus
-  >(
-    functions,
-    'getAccountDeletionStatus',
-  );
-
-  const result = await callable();
-
-  return result.data;
-}
-
-// OPTIONAL: CANCEL REQUEST
-export async function cancelAccountDeletion():
+export async function deleteIndigiPetAccount():
   Promise<void> {
-  const callable = httpsCallable<
-    undefined,
-    {cancelled: boolean}
-  >(
-    functions,
-    'cancelAccountDeletion',
+
+  const user = getAuth().currentUser;
+
+  if (!user) {
+    throw new Error(
+      'No account is currently signed in.',
+    );
+  }
+
+  const db = getFirestore();
+
+  const userRef = doc(
+    db,
+    'users',
+    user.uid,
   );
 
-  await callable();
+  // Keep a temporary backup in case
+  // Firebase Authentication rejects deletion.
+  const snapshot = await getDoc(userRef);
+  const previousData = snapshot.data();
+
+  // Delete the user's saved profile,
+  // including fields stored in this document.
+  await deleteDoc(userRef);
+
+  try {
+
+    // Permanently delete Firebase Auth account.
+    // Firebase automatically signs out the user.
+    await deleteUser(user);
+
+  } catch (error) {
+
+    // Restore the profile if Auth deletion failed.
+    if (previousData !== undefined) {
+      try {
+        await setDoc(userRef, previousData);
+      } catch (restoreError) {
+        console.log(
+          'PROFILE RESTORE ERROR:',
+          restoreError,
+        );
+
+        throw new Error(
+          'Account deletion could not finish, ' +
+          'and your profile could not be restored. ' +
+          'Please contact IndigiPet support.',
+        );
+      }
+    }
+
+    throw error;
+  }
 }

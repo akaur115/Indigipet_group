@@ -1,43 +1,65 @@
+
 import React, {useState} from 'react';
 
 import {
-  loginUser,
-  resetPassword,
-} from '../services/authService';
-
-import type {MultiFactorResolver} from '@react-native-firebase/auth';
-
-import {
-
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  SafeAreaView,
-  ScrollView,
-  Alert,
+  View,
 } from 'react-native';
 
-type LoginScreenProps = {
+import {
+  getAuth,
+  getMultiFactorResolver,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+} from '@react-native-firebase/auth';
+
+import type {
+  MultiFactorResolver,
+} from '@react-native-firebase/auth';
+
+// CLIENT'S NEW ESIBAN HEAD
+import EsibanHead from '../../assets/images/esiban-head.svg';
+
+type Props = {
   onRegister: () => void;
   onBack: () => void;
-  onMFARequired: (resolver: MultiFactorResolver) => void;
+  onMFARequired: (
+    resolver: MultiFactorResolver,
+  ) => void;
 };
 
 export default function LoginScreen({
   onRegister,
   onBack,
   onMFARequired,
-}: LoginScreenProps) {
+}: Props) {
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
   const [loading, setLoading] = useState(false);
-  const [resetLoading, setResetLoading] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
-
+  // LOGIN
   const handleLogin = async () => {
 
-    if (!email.trim() || !password) {
+    if (loading) {
+      return;
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail || !password) {
       Alert.alert(
         'Missing Information',
         'Please enter your email and password.',
@@ -45,371 +67,446 @@ export default function LoginScreen({
       return;
     }
 
-    if (loading || resetLoading) {
-      return;
-    }
-
     setLoading(true);
 
     try {
 
-      const result = await loginUser(
-        email,
+      const auth = getAuth();
+
+      // FIREBASE SIGN-IN
+      await signInWithEmailAndPassword(
+        auth,
+        cleanEmail,
         password,
       );
 
-      
-      if (result.mfaRequired) {
-        setPassword('');
+      // App.tsx authentication listener
+      // handles email verification,
+      // MFA setup, Terms and Home.
 
-        onMFARequired(result.resolver);
-
-        return;
-      }
-
-      setPassword('');
-
-      Alert.alert(
-        'Login Successful!',
-        'Welcome back to IndigiPet!',
-      );
     } catch (error: any) {
-      console.error('Login error:', error);
 
+      console.log('LOGIN ERROR:', error);
 
+      const errorCode = String(error?.code || '');
+
+      // SMS MULTI-FACTOR AUTHENTICATION
       if (
-        error.code === 'auth/invalid-credential' ||
-        error.code === 'auth/wrong-password' ||
-        error.code === 'auth/user-not-found'
+        errorCode ===
+        'auth/multi-factor-auth-required'
       ) {
+
+        try {
+
+          const resolver = getMultiFactorResolver(
+            getAuth(),
+            error,
+          );
+
+          onMFARequired(resolver);
+
+        } catch (mfaError: any) {
+
+          Alert.alert(
+            'Verification Error',
+            mfaError?.message ||
+              'Unable to start phone verification.',
+          );
+
+        }
+
+      } else if (
+        errorCode === 'auth/invalid-email'
+      ) {
+
+        Alert.alert(
+          'Invalid Email',
+          'Please enter a valid email address.',
+        );
+
+      } else if (
+        errorCode === 'auth/wrong-password' ||
+        errorCode === 'auth/invalid-credential' ||
+        errorCode === 'auth/user-not-found'
+      ) {
+
         Alert.alert(
           'Login Failed',
           'Incorrect email or password. Please try again.',
         );
+
       } else if (
-        error.code === 'auth/invalid-email'
+        errorCode === 'auth/too-many-requests'
       ) {
+
         Alert.alert(
-          'Invalid Email',
-          'Please enter a valid email address.',
+          'Too Many Attempts',
+          'Please try again later.',
         );
+
       } else if (
-        error.code === 'auth/network-request-failed'
+        errorCode === 'auth/network-request-failed'
       ) {
+
         Alert.alert(
           'Connection Error',
-          'Please check your internet connection and try again.',
+          'Please check your internet connection.',
         );
-      } else {
-        Alert.alert(
-          'Login Error',
-          'Unable to log in. Please try again later.',
-        );
-      }
-    } finally {
 
+      } else {
+
+        Alert.alert(
+          'Login Failed',
+          error?.message ||
+            'Something went wrong. Please try again.',
+        );
+
+      }
+
+    } finally {
       setLoading(false);
     }
   };
 
-
+  // FORGOT PASSWORD
   const handleForgotPassword = async () => {
-    if (!email.trim()) {
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail) {
       Alert.alert(
-        'Email Required',
-        'Enter your email address above first, then press Forgot Password.',
+        'Enter Your Email',
+        'Please enter your email address first.',
       );
-
       return;
     }
 
-    if (loading || resetLoading) {
+    if (resetting) {
       return;
     }
 
-    setResetLoading(true);
+    setResetting(true);
 
     try {
-      await resetPassword(email);
+
+      await sendPasswordResetEmail(
+        getAuth(),
+        cleanEmail,
+      );
 
       Alert.alert(
-        'Reset Email Sent',
-        'A password reset link has been sent to your email. Please check your inbox.',
-      );
-    } catch (error: any) {
-      console.error(
-        'Password reset error:',
-        error,
+        'Password Reset',
+        'If an account exists for this email, password reset instructions will be sent.',
       );
 
-      if (
-        error.code === 'auth/invalid-email'
-      ) {
-        Alert.alert(
-          'Invalid Email',
-          'Please enter a valid email address.',
-        );
-      } else if (
-        error.code === 'auth/network-request-failed'
-      ) {
-        Alert.alert(
-          'Connection Error',
-          'Please check your internet connection and try again.',
-        );
-      } else if (
-        error.code === 'auth/too-many-requests'
-      ) {
-        Alert.alert(
-          'Too Many Requests',
-          'Please wait a little while and try again.',
-        );
-      } else {
-        Alert.alert(
-          'Password Reset',
-          'Unable to send the password reset email. Please try again.',
-        );
-      }
+    } catch (error: any) {
+
+      Alert.alert(
+        'Reset Failed',
+        error?.message ||
+          'Unable to send password reset email.',
+      );
+
     } finally {
-      setResetLoading(false);
+      setResetting(false);
     }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled">
 
+      <StatusBar
+        barStyle="light-content"
+      />
 
-        <Text style={styles.logo}>
-          IndigiPet
-        </Text>
+      <KeyboardAvoidingView
+        style={styles.keyboardContainer}
+        behavior={
+          Platform.OS === 'ios'
+            ? 'padding'
+            : undefined
+        }>
 
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
 
-        <Text style={styles.raccoon}>
-          🦝
-        </Text>
-
-
-        <Text style={styles.heading}>
-          Welcome Back!
-        </Text>
-
-        <Text style={styles.description}>
-          Esiban missed you! Log in to continue your learning journey.
-        </Text>
-
-        {/* Email */}
-
-        <Text style={styles.label}>
-          Email
-        </Text>
-
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your email"
-          placeholderTextColor="#999999"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoComplete="email"
-          autoCorrect={false}
-          editable={
-            !loading &&
-            !resetLoading
-          }
-        />
-
-        {/* Password */}
-
-        <Text style={styles.label}>
-          Password
-        </Text>
-
-        <TextInput
-          style={styles.passwordInput}
-          placeholder="Enter your password"
-          placeholderTextColor="#999999"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoComplete="current-password"
-          editable={
-            !loading &&
-            !resetLoading
-          }
-        />
-
-        {/* Forgot Password */}
-
-        <TouchableOpacity
-          onPress={handleForgotPassword}
-          disabled={
-            loading ||
-            resetLoading
-          }>
-          <Text style={styles.forgotPassword}>
-            {resetLoading
-              ? 'Sending Reset Email...'
-              : 'Forgot Password?'}
+          {/* APPLICATION NAME */}
+          <Text style={styles.logo}>
+            IndigiPet
           </Text>
-        </TouchableOpacity>
 
-        {/* Login */}
+          {/* NEW CLIENT RACCOON HEAD */}
+          <View style={styles.raccoonContainer}>
 
-        <TouchableOpacity
-          style={styles.loginButton}
-          onPress={handleLogin}
-          disabled={
-            loading ||
-            resetLoading
-          }>
-          <Text style={styles.buttonText}>
-            {loading
-              ? 'Logging In...'
-              : 'Login'}
+            <EsibanHead
+              width={100}
+              height={90}
+            />
+
+          </View>
+
+          {/* WELCOME MESSAGE */}
+          <Text style={styles.heading}>
+            Welcome Back!
           </Text>
-        </TouchableOpacity>
 
-        {/* Register */}
-
-        <TouchableOpacity
-          onPress={onRegister}
-          disabled={
-            loading ||
-            resetLoading
-          }>
-          <Text style={styles.link}>
-            Don't have an account? Create Account
+          <Text style={styles.description}>
+            Esiban missed you! Log in to continue
+            your learning journey.
           </Text>
-        </TouchableOpacity>
 
-        {/* Back */}
+          {/* EMAIL */}
+          <View style={styles.form}>
 
-        <TouchableOpacity
-          onPress={onBack}
-          disabled={
-            loading ||
-            resetLoading
-          }>
-          <Text style={styles.backLink}>
-            Back to Welcome
-          </Text>
-        </TouchableOpacity>
+            <Text style={styles.label}>
+              Email
+            </Text>
 
-      </ScrollView>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your email"
+              placeholderTextColor="#999999"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+              accessibilityLabel="Email address"
+              editable={!loading}
+            />
+
+            {/* PASSWORD */}
+            <Text style={styles.label}>
+              Password
+            </Text>
+
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your password"
+              placeholderTextColor="#999999"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="current-password"
+              textContentType="password"
+              accessibilityLabel="Password"
+              editable={!loading}
+            />
+
+            {/* FORGOT PASSWORD */}
+            <TouchableOpacity
+              style={styles.forgotPasswordButton}
+              onPress={() =>
+                void handleForgotPassword()
+              }
+              disabled={loading || resetting}>
+
+              <Text style={styles.forgotPasswordText}>
+                {resetting
+                  ? 'Sending...'
+                  : 'Forgot Password?'}
+              </Text>
+
+            </TouchableOpacity>
+
+            {/* LOGIN BUTTON */}
+            <TouchableOpacity
+              style={[
+                styles.loginButton,
+                loading && styles.disabledButton,
+              ]}
+              onPress={() => void handleLogin()}
+              disabled={loading}
+              accessibilityRole="button">
+
+              {loading ? (
+
+                <ActivityIndicator
+                  color="#FFFFFF"
+                />
+
+              ) : (
+
+                <Text style={styles.loginButtonText}>
+                  Login
+                </Text>
+
+              )}
+
+            </TouchableOpacity>
+
+            {/* CREATE ACCOUNT */}
+            <TouchableOpacity
+              style={styles.registerButton}
+              onPress={onRegister}
+              disabled={loading}>
+
+              <Text style={styles.registerText}>
+                Don't have an account? Create Account
+              </Text>
+
+            </TouchableOpacity>
+
+            {/* BACK TO WELCOME */}
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={onBack}
+              disabled={loading}>
+
+              <Text style={styles.backText}>
+                Back to Welcome
+              </Text>
+
+            </TouchableOpacity>
+
+          </View>
+
+        </ScrollView>
+
+      </KeyboardAvoidingView>
+
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+
   container: {
     flex: 1,
     backgroundColor: '#FFFBEF',
   },
 
-  content: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: 25,
+  keyboardContainer: {
+    flex: 1,
   },
 
+  scrollContent: {
+    flexGrow: 1,
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingTop: 30,
+    paddingBottom: 30,
+  },
+
+  // APPLICATION NAME
   logo: {
     fontSize: 38,
     fontWeight: 'bold',
     color: '#035643',
     textAlign: 'center',
+    marginBottom: 24,
+  },
+
+  // NEW ESIBAN HEAD
+  raccoonContainer: {
+    width: 110,
+    height: 100,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: 20,
   },
 
-  raccoon: {
-    fontSize: 75,
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-
+  // WELCOME TEXT
   heading: {
     fontSize: 28,
     fontWeight: 'bold',
     color: '#035643',
     textAlign: 'center',
-    marginBottom: 10,
+    marginBottom: 12,
   },
 
   description: {
     fontSize: 15,
     color: '#6E6151',
     textAlign: 'center',
-    marginBottom: 30,
     lineHeight: 23,
+    marginBottom: 34,
+    paddingHorizontal: 8,
+  },
+
+  // FORM
+  form: {
+    width: '100%',
   },
 
   label: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '500',
     color: '#035643',
-    marginBottom: 8,
+    marginBottom: 9,
   },
 
   input: {
-    height: 52,
+    width: '100%',
+    height: 51,
     borderWidth: 1,
-    borderColor: '#B8CFC5',
+    borderColor: '#D4D4D4',
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
+    color: '#292521',
+    fontSize: 16,
     paddingHorizontal: 15,
-    marginBottom: 20,
-    fontSize: 15,
-    color: '#035643',
+    marginBottom: 22,
   },
 
-  passwordInput: {
-    height: 52,
-    borderWidth: 1,
-    borderColor: '#B8CFC5',
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 15,
-    marginBottom: 8,
-    fontSize: 15,
-    color: '#035643',
+  // FORGOT PASSWORD
+  forgotPasswordButton: {
+    alignSelf: 'flex-end',
+    marginTop: -12,
+    marginBottom: 27,
   },
 
-  forgotPassword: {
+  forgotPasswordText: {
     color: '#089BA1',
-    textAlign: 'right',
     fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 20,
   },
 
+  // LOGIN BUTTON
   loginButton: {
     backgroundColor: '#035643',
-    paddingVertical: 16,
-    borderRadius: 14,
+    width: '100%',
+    height: 54,
+    borderRadius: 13,
+    justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 5,
+    marginBottom: 20,
   },
 
-  buttonText: {
+  disabledButton: {
+    opacity: 0.6,
+  },
+
+  loginButtonText: {
     color: '#FFFFFF',
     fontSize: 17,
     fontWeight: 'bold',
   },
 
-  link: {
-    color: '#089BA1',
-    textAlign: 'center',
-    marginTop: 25,
-    fontSize: 14,
-    fontWeight: '600',
+  // REGISTER LINK
+  registerButton: {
+    alignItems: 'center',
+    marginBottom: 24,
   },
 
-  backLink: {
-    color: '#6E6151',
-    textAlign: 'center',
-    marginTop: 20,
+  registerText: {
+    color: '#089BA1',
     fontSize: 14,
+    textAlign: 'center',
+  },
+
+  // BACK BUTTON
+  backButton: {
+    alignItems: 'center',
+  },
+
+  backText: {
+    fontSize: 14,
+    color: '#6E6151',
   },
 });

@@ -7,13 +7,13 @@ import React, {
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
   Switch,
   Text,
+  ToastAndroid,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -27,6 +27,10 @@ import {
 import {
   getCurrentUser,
 } from '../services/authService';
+
+import {
+  deleteIndigiPetAccount,
+} from '../services/accountDeletionService';
 
 import LegalDocumentScreen from './LegalDocumentScreen';
 
@@ -73,7 +77,6 @@ export default function SettingsScreen({
   onReturnHome,
 }: Props) {
 
-  // SETTINGS SECTIONS
   const [sections, setSections] =
     useState<SectionsState>({
       account: false,
@@ -102,8 +105,12 @@ export default function SettingsScreen({
   const [savingLogout, setSavingLogout] =
     useState(false);
 
-  // LOAD ACCOUNT INFORMATION FROM FIREBASE
+  const [deletingAccount, setDeletingAccount] =
+    useState(false);
+
+  // LOAD ACCOUNT INFORMATION
   useEffect(() => {
+
     const user = getCurrentUser();
 
     if (!user) {
@@ -121,17 +128,17 @@ export default function SettingsScreen({
     const unsubscribe = onSnapshot(
       reference,
       snapshot => {
+
         const data = snapshot.data();
 
         if (data?.username) {
-          setUsername(
-            String(data.username),
-          );
+          setUsername(String(data.username));
         } else if (data?.name) {
-          setUsername(
-            String(data.name),
-          );
+          setUsername(String(data.name));
+        } else {
+          setUsername('Not available');
         }
+
       },
       error => {
         console.log(
@@ -142,9 +149,10 @@ export default function SettingsScreen({
     );
 
     return unsubscribe;
+
   }, []);
 
-  // OPEN OR CLOSE SETTINGS SECTIONS
+  // EXPAND OR COLLAPSE SECTIONS
   const toggleSection = (
     id: SectionId,
   ) => {
@@ -156,6 +164,7 @@ export default function SettingsScreen({
 
   // SIGN OUT
   const handleSignOut = () => {
+
     Alert.alert(
       'Sign Out',
       'Are you sure you want to sign out of IndigiPet?',
@@ -167,6 +176,7 @@ export default function SettingsScreen({
         {
           text: 'Sign Out',
           onPress: async () => {
+
             if (savingLogout) {
               return;
             }
@@ -176,11 +186,13 @@ export default function SettingsScreen({
             try {
               await onLogout();
             } catch (error: any) {
+
               Alert.alert(
                 'Sign Out Failed',
                 error?.message ||
                   'Please try again.',
               );
+
             } finally {
               setSavingLogout(false);
             }
@@ -190,74 +202,83 @@ export default function SettingsScreen({
     );
   };
 
-  // EMAIL ACCOUNT DELETION REQUEST
-  // COMPATIBLE WITH FIREBASE SPARK FREE PLAN
+  // DELETE ACCOUNT PERMANENTLY
   const handleDeleteAccount = () => {
+
+    if (deletingAccount) {
+      return;
+    }
+
     Alert.alert(
-      'Request Account Deletion',
-      'You can request permanent deletion of your IndigiPet account and personal information. Your pet, coins, XP, and learning progress will also be deleted. Requests must be processed within 30 days. Please use your registered email address.',
+      'Your Account Will Be Deleted',
+
+      'Your IndigiPet account will be permanently deleted.\n\n' +
+      'This includes your account profile, pet progress, XP, coins and saved learning information.\n\n' +
+      'You will not be able to recover your account.\n\n' +
+      'Do you want to continue?',
+
       [
         {
-          text: 'Keep Account',
+          text: 'Cancel',
           style: 'cancel',
         },
         {
-          text: 'Email Support',
+          text: 'Delete',
+          style: 'destructive',
+
           onPress: async () => {
 
-            // EMAIL SUBJECT
-            const subject =
-              encodeURIComponent(
-                'IndigiPet Account Deletion Request',
-              );
+            setDeletingAccount(true);
 
-            // EMAIL BODY
-            const body =
-              encodeURIComponent(
-                'Hello IndigiPet Support,\n\n' +
-                'I would like to request permanent deletion of my IndigiPet account and all associated personal information.\n\n' +
-                'Registered account email: ' +
-                (email ||
-                  '[Enter registered email]') +
-                '\n\n' +
-                'I understand that my pet, coins, XP, and learning progress will be permanently removed.\n\n' +
-                'Please process my request within 30 days and confirm when deletion is complete.\n\n' +
-                'Thank you.',
-              );
-
-            // PREPARED EMAIL LINK
-            const mailto =
-              'mailto:' +
-              SUPPORT_EMAIL +
-              '?subject=' +
-              subject +
-              '&body=' +
-              body;
-
-            // DIRECTLY OPEN EMAIL APP
             try {
-              await Linking.openURL(
-                mailto,
-              );
 
-            } catch (error) {
-              console.log(
-                'EMAIL OPEN ERROR:',
-                error,
+              await deleteIndigiPetAccount();
+
+              // Firebase Auth automatically signs out
+              // the deleted account.
+              ToastAndroid.show(
+                'Your account has been deleted.',
+                ToastAndroid.LONG,
               );
 
               Alert.alert(
-                'Email App Not Available',
-                'No compatible email app could be opened. Please install or configure Gmail, or send the request manually from your registered email address to ' +
-                  SUPPORT_EMAIL +
-                  '.',
-                [
-                  {
-                    text: 'OK',
-                    style: 'cancel',
-                  },
-                ],
+                'Account Deleted',
+                'Your IndigiPet account has been deleted successfully.',
+                [{text: 'OK'}],
               );
+
+            } catch (error: any) {
+
+              console.log(
+                'ACCOUNT DELETION ERROR:',
+                error,
+              );
+
+              const code = String(
+                error?.code || '',
+              );
+
+              if (
+                code.includes('requires-recent-login')
+              ) {
+
+                Alert.alert(
+                  'Sign In Required',
+                  'For security, please sign out and sign back in, then try deleting your account again.',
+                );
+
+              } else {
+
+                Alert.alert(
+                  'Deletion Failed',
+                  error?.message ||
+                    'Your account could not be deleted. Please try again.',
+                );
+
+              }
+
+            } finally {
+              setDeletingAccount(false);
             }
           },
         },
@@ -272,9 +293,7 @@ export default function SettingsScreen({
   ) => (
     <TouchableOpacity
       style={styles.sectionHeader}
-      onPress={() =>
-        toggleSection(id)
-      }
+      onPress={() => toggleSection(id)}
       accessibilityRole="button"
       accessibilityState={{
         expanded: sections[id],
@@ -291,7 +310,7 @@ export default function SettingsScreen({
     </TouchableOpacity>
   );
 
-  // PRIVACY POLICY SCREEN
+  // PRIVACY POLICY
   if (showPrivacy) {
     return (
       <LegalDocumentScreen
@@ -306,9 +325,7 @@ export default function SettingsScreen({
   return (
     <SafeAreaView style={styles.container}>
 
-      <StatusBar
-        barStyle="light-content"
-      />
+      <StatusBar barStyle="light-content" />
 
       {/* HEADER */}
       <View style={styles.header}>
@@ -359,7 +376,6 @@ export default function SettingsScreen({
 
             </View>
           )}
-
         </View>
 
         {/* NOTIFICATIONS */}
@@ -403,22 +419,17 @@ export default function SettingsScreen({
 
               <Text style={styles.previewNote}>
                 Notification delivery will
-                be connected in a future
-                update.
+                be connected in a future update.
               </Text>
 
             </View>
           )}
-
         </View>
 
         {/* SOUND */}
         <View style={styles.sectionCard}>
 
-          {renderHeader(
-            'sound',
-            'Sound',
-          )}
+          {renderHeader('sound', 'Sound')}
 
           {sections.sound && (
             <View style={styles.sectionBody}>
@@ -432,9 +443,7 @@ export default function SettingsScreen({
 
                 <Switch
                   value={soundEnabled}
-                  onValueChange={
-                    setSoundEnabled
-                  }
+                  onValueChange={setSoundEnabled}
                   trackColor={{
                     false: '#D8D0C5',
                     true: COLORS.green,
@@ -444,31 +453,25 @@ export default function SettingsScreen({
                 />
 
                 <Text style={styles.switchText}>
-                  {soundEnabled
-                    ? 'On'
-                    : 'Off'}
+                  {soundEnabled ? 'On' : 'Off'}
                 </Text>
 
               </View>
 
               <Text style={styles.previewNote}>
-                This switch is a preview
-                and does not currently
-                control audio playback.
+                This switch is a preview and
+                does not currently control
+                audio playback.
               </Text>
 
             </View>
           )}
-
         </View>
 
         {/* ABOUT */}
         <View style={styles.sectionCard}>
 
-          {renderHeader(
-            'about',
-            'About',
-          )}
+          {renderHeader('about', 'About')}
 
           {sections.about && (
             <View style={styles.sectionBody}>
@@ -498,10 +501,9 @@ export default function SettingsScreen({
 
             </View>
           )}
-
         </View>
 
-        {/* PRIVACY AND HELP */}
+        {/* LEGAL AND HELP */}
         <View style={styles.sectionCard}>
 
           {renderHeader(
@@ -525,21 +527,25 @@ export default function SettingsScreen({
               </TouchableOpacity>
 
               <Text style={styles.previewNote}>
-                Account deletion requests
-                can be sent to{' '}
-                {SUPPORT_EMAIL}.
+                For account-related questions,
+                contact:
+              </Text>
+
+              <Text style={styles.supportEmail}>
+                {SUPPORT_EMAIL}
               </Text>
 
             </View>
           )}
-
         </View>
 
-        {/* SIGN OUT BUTTON */}
+        {/* SIGN OUT */}
         <TouchableOpacity
           style={styles.signOutButton}
           onPress={handleSignOut}
-          disabled={savingLogout}
+          disabled={
+            savingLogout || deletingAccount
+          }
           accessibilityRole="button">
 
           {savingLogout ? (
@@ -554,24 +560,32 @@ export default function SettingsScreen({
 
         </TouchableOpacity>
 
-        {/* DELETE ACCOUNT BUTTON */}
+        {/* DELETE ACCOUNT */}
         <TouchableOpacity
-          style={styles.deleteButton}
+          style={[
+            styles.deleteButton,
+            deletingAccount &&
+              styles.disabledButton,
+          ]}
           onPress={handleDeleteAccount}
+          disabled={deletingAccount}
           accessibilityRole="button">
 
-          <Text style={styles.actionButtonText}>
-            Delete Account
-          </Text>
+          {deletingAccount ? (
+            <ActivityIndicator
+              color="#FFFFFF"
+            />
+          ) : (
+            <Text style={styles.actionButtonText}>
+              Delete Account
+            </Text>
+          )}
 
         </TouchableOpacity>
 
         <Text style={styles.deletionNote}>
-          Deletion requests are sent by
-          email and processed manually
-          within 30 days. The user must
-          send the email to submit the
-          request.
+          Deleting your account is permanent
+          and cannot be undone.
         </Text>
 
       </ScrollView>
@@ -581,6 +595,7 @@ export default function SettingsScreen({
 }
 
 const styles = StyleSheet.create({
+
   container: {
     flex: 1,
     backgroundColor: COLORS.cream,
@@ -699,6 +714,13 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
 
+  supportEmail: {
+    color: COLORS.darkGreen,
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 8,
+  },
+
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -739,6 +761,10 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  disabledButton: {
+    opacity: 0.5,
   },
 
   actionButtonText: {

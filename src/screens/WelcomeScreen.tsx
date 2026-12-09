@@ -7,6 +7,8 @@ import {
   SafeAreaView,
 } from 'react-native';
 
+import EsibanHead from '../../assets/images/esiban-head.svg';
+
 type WelcomeScreenProps = {
   onLogin: () => void;
   onRegister: () => void;
@@ -20,32 +22,37 @@ export default function WelcomeScreen({
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
 
-        {/* Application name */}
-        <Text style={styles.logo}>IndigiPet</Text>
-
-        {/* raccoon image */}
-        <Text style={styles.raccoon}>🦝</Text>
-
-        {/* Welcome message */}
-        <Text style={styles.heading}>Meet Esiban!</Text>
-
-        <Text style={styles.description}>
-          Learn Ojibwe while caring for your new little friend.
+        <Text style={styles.logo}>
+          IndigiPet
         </Text>
 
-        {/* Login button */}
+        <View style={styles.raccoon}>
+          <EsibanHead
+            width={170}
+            height={170}
+          />
+        </View>
+
+        <Text style={styles.heading}>
+          Meet Esiban!
+        </Text>
+
+        <Text style={styles.description}>
+          Learn Ojibwe while caring for your
+          new little friend.
+        </Text>
+
         <TouchableOpacity
           style={styles.loginButton}
-          onPress={onLogin}
-        >
-          <Text style={styles.loginButtonText}>Login</Text>
+          onPress={onLogin}>
+          <Text style={styles.loginButtonText}>
+            Login
+          </Text>
         </TouchableOpacity>
 
-        {/* Registration button */}
         <TouchableOpacity
           style={styles.registerButton}
-          onPress={onRegister}
-        >
+          onPress={onRegister}>
           <Text style={styles.registerButtonText}>
             Create Account
           </Text>
@@ -77,7 +84,10 @@ const styles = StyleSheet.create({
   },
 
   raccoon: {
-    fontSize: 95,
+    width: 170,
+    height: 170,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: 25,
   },
 
